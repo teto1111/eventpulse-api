@@ -10,15 +10,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
-    # Spin up a MongoDB instance as a service
     services:
       mongodb:
         image: mongo:6
         ports:
           - 27017:27017
-        # Optional: add health check to wait for MongoDB to be ready
         options: >-
-          --health-cmd mongosh
+          --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -37,20 +35,7 @@ jobs:
 
       - name: Run tests
         env:
-          # Use the MongoDB service (localhost) for testing
           MONGO_URI: mongodb://localhost:27017/eventpulse_test
           JWT_SECRET: testsecret
           NODE_ENV: test
         run: npm test
-
-  deploy:
-    needs: test                           # only runs if tests pass
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Trigger Render deployment
-        env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: |
-          curl -X POST "$RENDER_DEPLOY_HOOK"
