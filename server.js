@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const http = require('http');
 const socketio = require('socket.io');
 const mongoose = require('mongoose');
@@ -11,7 +12,15 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Connect to MongoDB (exported so tests can use it)
+// Serve frontend
+app.use(express.static(path.join(__dirname, 'frontend')));
+
+// Make io accessible in routes
+const server = http.createServer(app);
+const io = socketio(server, { cors: { origin: '*' } });
+app.set('io', io);
+
+// Connect to MongoDB
 const connectDB = async (uri) => {
   const mongoUri = uri || process.env.MONGO_URI;
   await mongoose.connect(mongoUri);
@@ -23,6 +32,9 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/events', require('./routes/events'));
 app.use('/api/tickets', require('./routes/tickets'));
 
+// Socket.io
+require('./sockets')(io);
+
 // Error handler
 app.use((err, req, res, next) => {
   const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
@@ -33,17 +45,15 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Start server only if this file is run directly (not imported in tests)
+// Start server
+const startServer = async () => {
+  await connectDB();
+  const PORT = process.env.PORT || 5000;
+  server.listen(PORT, () => console.log(`EventPulse API running on port ${PORT}`));
+};
+
 if (process.env.NODE_ENV !== 'test') {
-  (async () => {
-    await connectDB();
-    const server = http.createServer(app);
-    const io = socketio(server, { cors: { origin: '*' } });
-    app.set('io', io);
-    require('./sockets')(io);
-    const PORT = process.env.PORT || 5000;
-    server.listen(PORT, () => console.log(`EventPulse API running on port ${PORT}`));
-  })();
+  startServer().catch(err => console.error(err));
 }
 
 module.exports = { app, connectDB };
